@@ -166,7 +166,7 @@ rebuilt, and updates arrive one row at a time.
 
 ## Technical notes (for maintainers)
 
-See also [MAINTENANCE](MAINTENANCE): what to check when Zim is
+See also [MAINTENANCE.md](MAINTENANCE.md): what to check when Zim is
 updated, and how to run the tests.
 
 - `iconutils.py` — loading and caching icons (`GdkPixbuf`), case-insensitive

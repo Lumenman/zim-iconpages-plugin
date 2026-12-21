@@ -1,112 +1,110 @@
-# IconPages — плагин для Zim 0.77+
+# IconPages — a plugin for Zim 0.77+
 
-Показывает боковую панель с деревом страниц, где у каждой страницы свой
-значок:
+Adds a side pane with the page tree, where every page has its own icon:
 
-1. если на странице явно стоит шорткод `**[ICON=имя]**` — используется он;
-2. иначе — обычный значок папки (у страницы есть вложенные) или файла.
+1. if the page contains the shortcode `**[ICON=name]**`, that icon is used;
+2. otherwise the page gets a regular folder icon (if it has child pages) or
+   file icon.
 
-Это переписанный с нуля под Zim 0.77 (Python 3 / GTK 3) плагин — обе
-старые версии IconTags (0.63, 0.67) написаны под Python 2 / PyGTK2 и
-несовместимы с текущим API плагинов Zim (другая система расширений,
-другой набор колонок в дереве страниц, другой путь у модуля разбора
-токенов и т.д.), так что это по сути новая реализация, а не портирование
-кода.
+This plugin was rewritten from scratch for Zim 0.77 (Python 3 / GTK 3). Both
+old versions of IconTags (0.63 and 0.67) were written for Python 2 / PyGTK2
+and are incompatible with the current Zim plugin API: the extension system,
+the set of columns in the page tree, the location of the token parsing module
+and more have all changed. So this is a new implementation rather than a port.
 
-## Переименование из IconTags
+## Renamed from IconTags
 
-Плагин раньше назывался IconTags. Название перестало отражать суть: от
-работы с метками в нём остались только два варианта значка по умолчанию
-(«есть метки» / «нет меток»), и те убраны — назначение значков отдельным
-меткам никогда не поддерживалось, а сам список страниц по меткам и так
-даёт встроенный плагин «Метки».
+The plugin used to be called IconTags. The name no longer described what it
+does: all that was left of its tag support was two variants of the default
+icon ("has tags" / "no tags"), and those are gone too. Assigning icons to
+individual tags was never supported, and the built-in "Tags" plugin already
+lists pages by tag.
 
-Что нужно знать при обновлении со старой версии:
+What to know when upgrading from the old version:
 
-- папка плагина теперь называется `iconpages` — **старую папку
-  `icontags` надо удалить**, иначе в списке плагинов будут оба;
-- своя таблица в индексе (`iconlist`) не изменилась, но ключ версии в
-  служебной таблице `zim_index` переименован, поэтому при первом запуске
-  плагин один раз пересканирует все страницы. Ничего делать не нужно,
-  старый ключ `icontags` он подчистит сам;
-- настройки плагина и состояние панели хранятся под именем класса
-  плагина, которое тоже изменилось, — расположение панели и размер
-  значков вернутся к значениям по умолчанию, выставьте заново;
-- значки `_default_folder_tags.png` / `_default_file_tags.png` больше не
-  используются и из комплекта удалены.
+- the plugin folder is now called `iconpages` — **delete the old `icontags`
+  folder**, otherwise both will show up in the plugin list;
+- the plugin's own table in the index (`iconlist`) has not changed, but its
+  version key in the `zim_index` service table has been renamed, so the plugin
+  rescans all pages once on first start. There is nothing you need to do; it
+  also removes the old `icontags` key by itself;
+- plugin preferences and the pane state are stored under the name of the
+  plugin class, which has changed as well, so the pane position and icon size
+  go back to their defaults and have to be set again;
+- the icons `_default_folder_tags.png` / `_default_file_tags.png` are no
+  longer used and have been removed.
 
-## Установка
+## Installation
 
-Скопируйте папку `iconpages` целиком в:
+The root of this repository is the plugin folder. Copy it as a whole, under
+the name `iconpages`, to:
 
 ```
 ~/.local/share/zim/plugins/iconpages
 ```
 
-(на Windows — `%APPDATA%\zim\data\zim\plugins\iconpages`; если задана
-переменная `XDG_DATA_HOME`, то `%XDG_DATA_HOME%\zim\plugins\iconpages`).
-Значки лежат прямо
-внутри папки плагина (`iconpages/icons/`), отдельно копировать их
-никуда не нужно — раньше (в версии 0.67) их приходилось отдельно класть в
-`data/pixmaps/Tags_Icons` внутри каталога данных Zim, сейчас в этом нет
-необходимости. Имя значка в `[ICON=имя]` и имя PNG-файла сопоставляются
-без учёта регистра (`Attachment`/`attachment`/`ATTACHMENT` — это одно и
-то же, независимо от того, как называется сам файл на диске), так что
-регистр можно не согласовывать специально.
+On Windows, copy it to `%APPDATA%\zim\data\zim\plugins\iconpages`, or to
+`%XDG_DATA_HOME%\zim\plugins\iconpages` if the `XDG_DATA_HOME` variable is set.
 
-Затем в Zim: Правка → Настройки → Плагины → включить «Icon Pages».
+The icons live inside the plugin folder (`iconpages/icons/`) and do not need
+to be copied anywhere else. (Version 0.67 required copying them separately to
+`data/pixmaps/Tags_Icons` in the Zim data folder; this is no longer needed.)
+The icon name in `[ICON=name]` is matched to the file name case-insensitively:
+`Attachment`, `attachment` and `ATTACHMENT` are all the same, whatever the
+file on disk is called.
 
-## Возможности
+Then, in Zim, go to Edit → Preferences → Plugins and enable "Icon Pages".
 
-- **Боковая панель** — дерево страниц со значками. Ведёт себя так же,
-  как встроенная панель «Содержание»: при запуске сразу показывает и
-  выделяет уже открытую страницу, а при переключении между страницами
-  разворачивает и сворачивает ветки по тем же правилам (пока обе панели
-  настроены одинаково — см. «Настройки»). Панель можно использовать и
-  **вместо** «Содержания»: отключите встроенный плагин «Page Index» —
-  останется одно дерево, со значками и с теми же возможностями.
-- **Вставка значка** — меню «Вставка → Insert Icon...» открывает окошко
-  выбора, вставляет `**[ICON=имя]**` в текущую позицию курсора.
-- **Пересканировать значки** — меню «Сервис → Rescan Icons», перечитывает
-  все страницы с диска и обновляет индекс значков. Нужно редко, см.
-  раздел «Известное ограничение».
-- **Настройки** (Правка → Настройки → Плагины → Icon Pages) —
-  расположение панели, размер значков и тот же набор опций дерева, что у
-  встроенного «Содержания», с теми же значениями по умолчанию:
-  автораскрытие и автосворачивание веток при переключении страниц,
-  перемещение страниц перетаскиванием, горизонтальная прокрутка вместо
-  многоточия, всплывающие подсказки, линии дерева. Смена любой из этих
-  опций применяется к дереву на месте, без сворачивания веток.
+## Features
 
-### Свои значки: SVG, PNG, ICO
+- **Side pane** — a page tree with icons. It behaves like the built-in Page
+  Index pane: on startup it shows and selects the page that is already open,
+  and when you switch pages it expands and collapses branches by the same
+  rules (as long as both panes are configured the same way, see
+  "Preferences" below). You can also use it **instead of** Page Index: disable
+  the built-in "Page Index" plugin and you are left with a single tree that
+  has icons and the same capabilities.
+- **Insert an icon** — Insert → Insert Icon... opens a selection dialog and
+  inserts `**[ICON=name]**` at the cursor position.
+- **Rescan icons** — Tools → Rescan Icons re-reads all pages from disk and
+  updates the icon index. This is rarely needed, see "Known limitations".
+- **Preferences** (Edit → Preferences → Plugins → Icon Pages) — the pane
+  position, the icon size, and the same set of tree options as the built-in
+  Page Index, with the same defaults: automatically expanding and collapsing
+  branches when switching pages, moving pages by drag and drop, a horizontal
+  scrollbar instead of ellipsized names, tooltips, and tree lines. Changing
+  any of the tree options is applied to the tree in place, without collapsing
+  branches.
 
-Чтобы добавить свой значок, положите файл в `iconpages/icons/` и
-ссылайтесь на него по имени файла без расширения: `cat.svg` →
-`**[ICON=cat]**`. Поддерживаются **SVG, PNG и ICO**.
+### Your own icons: SVG, PNG, ICO
 
-Если для одного имени лежит несколько файлов (`cat.svg`, `cat.png`,
-`cat.ico`), берётся первый по приоритету — **SVG → PNG → ICO**, а про
-остальные пишется строчка в лог.
+To add an icon, put a file in `iconpages/icons/` and refer to it by its file
+name without the extension: `cat.svg` → `**[ICON=cat]**`. **SVG, PNG and ICO**
+are supported.
 
-SVG предпочтительнее, если вы ставите размер значков больше 16 px:
-векторный файл отрисовывается сразу в нужном размере, а растровый
-растягивается из фиксированной картинки и мылится.
+If there are several files for the same name (`cat.svg`, `cat.png`,
+`cat.ico`), the first one in order of priority is used — **SVG → PNG → ICO** —
+and the others are mentioned in the log.
 
-ICO стоит последним намеренно. Это контейнер растров фиксированного
-размера: GdkPixbuf возьмёт из него одну картинку и отмасштабирует ровно
-так же, как отмасштабировал бы PNG, — преимуществ перед PNG нет. Формат
-поддержан ради готовых виндовых наборов значков; если файл у вас уже есть
-в PNG, берите PNG. Старые `.ico` (палитровые, с AND-маской вместо
-альфа-канала) могут отрисоваться с рваными краями — это ограничение
-формата, а не плагина.
+SVG is the better choice if you set the icon size above 16 px: a vector file
+is rendered directly at the requested size, while a bitmap is scaled up from
+a fixed image and gets blurry.
 
-**Важно про SVG:** поддержка SVG не встроена в GdkPixbuf, она приходит
-отдельным загрузчиком (librsvg). На большинстве Linux-систем и в обычной
-Windows-сборке GTK он есть, но не везде — ядро самого Zim по этой причине
-сканирует только PNG. Если загрузчика нет, плагин молча пропустит все
-SVG-файлы и напишет в лог предупреждение с их перечислением и со списком
-форматов, которые здесь работают; PNG или ICO с тем же именем при этом
-продолжит работать. Проверить, что умеет ваша установка, можно так:
+ICO comes last on purpose. It is a container of fixed-size bitmaps: GdkPixbuf
+takes one image from it and scales it exactly as it would scale a PNG, so it
+has no advantage over PNG. The format is supported for the sake of existing
+Windows icon sets; if you already have the file as PNG, use the PNG. Old
+`.ico` files (with a palette, and an AND mask instead of an alpha channel) may
+render with jagged edges. That is a limitation of the format, not of the
+plugin.
+
+**A note on SVG:** SVG support is not built into GdkPixbuf; it comes from a
+separate loader (librsvg). Most Linux systems and the usual Windows build of
+GTK have it, but not all do, which is why Zim itself only scans for PNG files.
+If the loader is missing, the plugin skips all SVG files without showing an
+error and writes a warning to the log that lists them, along with the formats
+that do work. A PNG or ICO file with the same name will still work. To check
+what your installation supports:
 
 ```bash
 python3 -c "
@@ -114,142 +112,139 @@ import gi; from gi.repository import GdkPixbuf
 print(sorted({e for f in GdkPixbuf.Pixbuf.get_formats() for e in f.get_extensions()}))"
 ```
 
-В Debian/Ubuntu загрузчик SVG ставится пакетом `librsvg2-common`.
+On Debian/Ubuntu, the SVG loader is in the `librsvg2-common` package.
 
-Имена файлов, начинающиеся с точки, игнорируются.
+Files whose names start with a dot are ignored.
 
-### Значки по умолчанию
+### Default icons
 
-Страницы без шорткода получают `_default_folder` (если есть вложенные
-страницы) или `_default_file`. Это обычные файлы в `iconpages/icons/` —
-чтобы они выглядели иначе, просто замените их своими, в том числе на
-SVG. Отдельной настройки для этого нет и не планируется.
+Pages without a shortcode get `_default_folder` (if they have child pages) or
+`_default_file`. These are ordinary files in `iconpages/icons/`; to change how
+they look, just replace them with your own, SVG included. There is no separate
+preference for this, and none is planned.
 
-Отдельного диалога для назначения значка метке («Tags Manager») в плагине
-нет — он дублировал встроенный плагин «Метки», а собственная реализация
-не давала преимуществ. Опции «включить шорткоды» тоже больше нет:
-сканирование содержимого — это единственный механизм, которым значок
-вообще привязывается к странице, поэтому оно всегда включено. Отключение
-плагина, как и раньше, полностью убирает его таблицу из индекса.
+There is no dialog for assigning an icon to a tag ("Tags Manager"): it
+duplicated the built-in "Tags" plugin without offering any advantage. The
+"enable shortcodes" option is gone too: scanning page content is the only
+mechanism that links an icon to a page, so it is always on. As before,
+disabling the plugin removes its table from the index completely.
 
-## Известное ограничение
+## Known limitations
 
-Если у страницы несколько разных значений `[ICON=...]` одновременно —
-показывается специальный «неоднозначный» значок (синий квадрат-заглушка),
-а не какой-то один из них: так проще заметить, что на странице что-то
-задано неправильно, чем молча выбрать случайный вариант. Аналогично, для
-`[ICON=xxx]` с несуществующим именем показывается красный квадрат.
-Чтобы заменить эти заглушки на нормальные картинки, положите файлы
-`_no_image.png` и `_several_icons.png` (или `.svg`) в
+If a page has several different `[ICON=...]` values at once, a special
+"ambiguous" icon (a blue placeholder square) is shown rather than one of them.
+This makes it easier to notice that something is wrong on the page than
+silently picking one would. Similarly, `[ICON=xxx]` with a name that does not
+exist shows a red square. To replace these placeholders with proper images,
+put files named `_no_image.png` and `_several_icons.png` (or `.svg`) in
 `iconpages/icons/`.
 
-Красная заглушка также может остаться (даже когда со страницей всё в
-порядке) после сбоя сохранения — например, если notebook лежит в папке
-DropBox/OneDrive/аналогичного сервиса и тот на мгновение заблокировал
-файл во время синхронизации (на Windows это выглядит как ошибка
-`[WinError 5] Отказано в доступе`). Сама страница при этом не портится,
-но собственный индекс значков плагина может остаться со старым/неверным
-значением, и обычная фоновая переиндексация Zim не замечает
-рассинхронизации, так как ориентируется на время изменения файла, а не на
-содержимое. (Просто перезапуск Zim это не чинит — переиндексация при
-старте работает так же.)
+The red placeholder can also stick around, even though the page itself is
+fine, after a failed save — for example, if the notebook is in a folder synced
+by Dropbox, OneDrive or a similar service, and that service briefly locked the
+file while syncing (on Windows this shows up as `[WinError 5] Access is
+denied`). The page itself is not damaged, but the plugin's own icon index may
+be left with an old or wrong value, and Zim's regular background reindexing
+does not notice the mismatch because it looks at the file modification time
+rather than the content. (Simply restarting Zim does not fix this, since
+reindexing at startup works the same way.)
 
-Для этого случая и нужен пункт **«Сервис → Rescan Icons»**. Он обновляет
-две независимые вещи:
+This is what **Tools → Rescan Icons** is for. It refreshes two independent
+things:
 
-- **файлы значков** — заново читает папку `icons/` и сбрасывает кэш
-  отрисованных картинок. Именно это нужно, если вы добавили или заменили
-  файл в `icons/`: без сброса кэша плагин продолжал бы показывать
-  прежнюю картинку (в том числе красную заглушку `_no_image`) до
-  перезапуска Zim;
-- **индекс значков** — читает все страницы напрямую с диска и приводит
-  сохранённое соответствие «страница → имя значка» в соответствие с их
-  содержимым. Заодно удаляются записи для страниц, которых больше нет.
+- **the icon files** — it re-reads the `icons/` folder and clears the cache of
+  rendered images. This is what you need after adding or replacing a file in
+  `icons/`: without clearing the cache, the plugin would keep showing the
+  previous image (including the red `_no_image` placeholder) until Zim is
+  restarted;
+- **the icon index** — it reads all pages directly from disk and brings the
+  stored "page → icon name" mapping in line with their content. It also
+  removes entries for pages that no longer exist.
 
-Дерево при этом не сворачивается и не перематывается — модель не
-пересобирается, обновления приходят по одной строке за раз.
+The tree does not collapse or scroll while this happens: the model is not
+rebuilt, and updates arrive one row at a time.
 
-## Технические заметки (для дальнейшей поддержки)
+## Technical notes (for maintainers)
 
-- `iconutils.py` — загрузка/кэш значков (`GdkPixbuf`), регистронезависимое
-  сопоставление имени значка с файлом (SVG/PNG/ICO, в этом порядке
-  приоритета), проверка того, какие из этих форматов умеет местный
-  GdkPixbuf, разбор шорткода `[ICON=имя]`.
-- `indexer.py` — `IconsIndexer`/`IconsView`: свой индексатор содержимого,
-  подключается к `notebook.index.update_iter`, хранит `pagename -> icon`
-  в отдельной таблице `iconlist` в индексе notebook'а.
-- `panelview.py` — `IconsTreeStore` (расширяет `PageTreeStoreBase` из
-  `zim.plugins.pageindex`, добавляет колонку со значком),
-  `IconsPageTreeView`, `IconPagesPluginWidget` (виджет боковой панели),
-  `InsertIconDialog`.
-- `__init__.py` — `IconPagesPlugin` + `IconPagesNotebookExtension` (следит
-  за индексом на уровне notebook'а — общий для всех окон) +
-  `IconPagesNotebookViewExtension` (панель + действия, на уровне окна).
+See also [MAINTENANCE](MAINTENANCE) (in Russian): what to check when Zim is
+updated, and how to run the tests.
 
-Важный нюанс, на который стоит обратить внимание при доработках: метод
-ядра Zim `Index.flag_reindex()` (документированный способ «переиндексировать
-всё после подключения нового индексатора») в Zim 0.77.2 задевает не только
-файлы страниц, но и случайно попадает в корневую папку notebook'а (у
-корневой «страницы» `source_file` совпадает с id корневой папки в таблице
-`files`). Это заставляет `update_folder()` в
-`zim/notebook/index/files.py` временно пометить все страницы верхнего
-уровня как «нужно удалить», и они на короткое время выпадают из индекса
-(до следующего прохода). Поэтому в `__init__.py` вместо `flag_reindex()`
-используется свой метод `_backfill_existing_pages()` — он читает уже
-существующие страницы напрямую через `notebook.get_page(...).get_parsetree()`,
-не трогая индекс файлов вообще. Похоже, это баг в самом Zim 0.77.2,
-который может проявиться у любого плагина, вызывающего `flag_reindex()`
-на уже открытом notebook'е (например, потенциально у `tasklist`, если его
-включить на уже проиндексированном большом notebook'е) — возможно, стоит
-сообщить о нём в трекер Zim отдельно.
+- `iconutils.py` — loading and caching icons (`GdkPixbuf`), case-insensitive
+  matching of icon names to files (SVG/PNG/ICO, in that order of priority),
+  checking which of these formats the local GdkPixbuf can handle, and parsing
+  the `[ICON=name]` shortcode.
+- `indexer.py` — `IconsIndexer`/`IconsView`: the plugin's own content indexer.
+  It hooks into `notebook.index.update_iter` and stores `pagename -> icon` in
+  a separate `iconlist` table in the notebook index.
+- `panelview.py` — `IconsTreeStore` (extends `PageTreeStoreBase` from
+  `zim.plugins.pageindex` with an icon column), `IconsPageTreeView`,
+  `IconPagesPluginWidget` (the side pane widget) and `InsertIconDialog`.
+- `__init__.py` — `IconPagesPlugin` + `IconPagesNotebookExtension` (keeps
+  track of the index at notebook level, shared by all windows) +
+  `IconPagesNotebookViewExtension` (the pane and the actions, per window).
 
-Ещё один нюанс: при перестройке модели дерева (`reload_model()` в
-`panelview.py`) GTK сбрасывает состояние развёрнутости веток, так как это
-буквально новый объект модели. Поэтому `rescan()` **никогда** не вызывает
-`reload_model()` — он полагается на то, что каждая обработанная страница
-шлёт точечный сигнал `iconlist-changed`, а тот обновляет конкретную
-ячейку значка на месте (`IconsTreeStore.update_page()`). Раньше
-восстановление индекса делалось переключением опции в настройках, и
-дерево сворачивалось, потому что смена любого preference поднимает
-`reload_model()`. Если понадобится ещё один способ принудительно
-перечитать значки — вызывайте `rescan()`, а не `reload_model()`, по этой
-же причине. На это есть тесты в `tests/test_live_editing.py` и
-`tests/test_stale_index_recovery.py` (проверяют и объект модели, и
-множество развёрнутых строк).
+One thing to be aware of when changing the code: in Zim 0.77.2, the core
+method `Index.flag_reindex()` (the documented way to "reindex everything after
+adding a new indexer") affects not only the page files but, by accident, the
+notebook's root folder as well (the `source_file` of the root "page" is the
+same as the id of the root folder in the `files` table). This makes
+`update_folder()` in `zim/notebook/index/files.py` temporarily mark all
+top-level pages for deletion, and they drop out of the index for a short time
+(until the next pass). That is why `__init__.py` uses its own method,
+`_backfill_existing_pages()`, instead of `flag_reindex()`: it reads existing
+pages directly through `notebook.get_page(...).get_parsetree()` and does not
+touch the file index at all. This looks like a bug in Zim 0.77.2 itself that
+could affect any plugin calling `flag_reindex()` on a notebook that is already
+open (potentially `tasklist`, for example, if it is enabled on a large
+notebook that has already been indexed), so it may be worth reporting to the
+Zim issue tracker separately.
 
-По той же причине сама перестройка модели сведена к минимуму. Сигнал
-`changed` у настроек плагина приходит не только при реальной правке: его
-поднимает и пустое OK в диалоге настроек плагина, и — через gio-монитор
-файла `preferences.conf` — **любая** перезапись этого файла (сохранение
-любых настроек из любого диалога, второй запущенный Zim, задевший файл
-инструмент синхронизации/бэкапа): Zim при перечитывании файла эмитит
-`changed` даже для не изменившихся значений. Раньше каждый такой сигнал
-пересобирал модель и сворачивал раскрытые вручную ветки — со стороны это
-выглядело как «деревья в случайный момент разъехались с "Содержанием"».
-Теперь `on_preferences_changed()` сверяет размер значков с реально
-применённым и пересобирает модель только при его смене, а сам
-`reload_model()` перед пересборкой запоминает раскрытые строки и
-разворачивает их заново в новой модели.
+Another point: when the tree model is rebuilt (`reload_model()` in
+`panelview.py`), GTK loses track of which branches are expanded, because it is
+literally a new model object. For this reason `rescan()` **never** calls
+`reload_model()`. It relies on each processed page whose icon has changed
+emitting a targeted `iconlist-changed` signal, which updates that one icon
+cell in place (`IconsTreeStore.update_page()`). The index used to be repaired
+by toggling an option in the preferences, and the tree collapsed because any
+preference change triggered `reload_model()`. If you need another way to force
+icons to be re-read, call `rescan()` rather than `reload_model()` for the same
+reason. This is covered by `tests/test_live_editing.py` and
+`tests/test_stale_index_recovery.py`, which check both the model object and
+the set of expanded rows.
 
-Сам скан идёт порциями по `BACKFILL_CHUNK` страниц из `GLib.idle_add()`,
-чтобы не подвешивать интерфейс на большом notebook'е. Прогресс-диалога
-намеренно нет: значки обновляются на месте по мере продвижения, это и
-есть обратная связь. Результат фиксируется в базе в конце скана, вместе с
-ключом версии. Если закрыть Zim раньше, первичный скан при следующем
-открытии notebook'а начнётся заново, а прерванный ручной «Rescan Icons»
-нужно запустить ещё раз.
+For the same reason, rebuilding the model is kept to a minimum. The plugin
+preferences emit `changed` not only on an actual edit: it is also triggered by
+pressing OK in the plugin preferences dialog without changing anything, and —
+through the gio monitor on `preferences.conf` — by **any** rewrite of that
+file (saving any preferences from any dialog, a second running copy of Zim, a
+sync or backup tool that touched the file). When Zim re-reads the file, it
+emits `changed` even for values that have not changed. Every such signal used
+to rebuild the model and collapse branches that had been expanded by hand,
+which looked like "the trees went out of sync with Page Index at a random
+moment". Now `on_preferences_changed()` compares the icon size with the one
+actually applied and only rebuilds the model if it is different, and
+`reload_model()` itself remembers the expanded rows before rebuilding and
+expands them again in the new model.
 
-После обновления с версии, где формат индекса был `0.9`, каждый notebook
-при первом открытии один раз пересканируется сам: старая версия могла
-оставить индекс значков неполным.
+The scan itself runs in chunks of `BACKFILL_CHUNK` pages from
+`GLib.idle_add()`, so that it does not freeze the interface on a large
+notebook. There is no progress dialog on purpose: icons are updated in place
+as the scan proceeds, and that is the feedback. The result is committed to the
+database at the end of the scan, together with the version key. If Zim is
+closed before that, an initial scan starts over the next time the notebook is
+opened, while an interrupted manual "Rescan Icons" has to be run again.
 
-## Лицензия
+After upgrading from a version with index format `0.9`, each notebook is
+automatically rescanned once when it is first opened, because the old version
+could leave the icon index incomplete.
 
-Код плагина — под лицензией MIT, см. [LICENSE](LICENSE). На значки в
-`icons/` она не распространяется:
+## License
 
-- `crown-3.svg`, `comment-3.svg`, `crosshairs.svg`, `arrow-external.svg` —
-  из набора [Glyphs Poly](https://github.com/gorango/glyphs) (Goran
-  Spasojevic), лицензия MIT, см. [icons/LICENSE-glyphs](icons/LICENSE-glyphs);
-- `_default_file.png`, `_default_folder.png` — откуда взяты, не записано, и
-  права на них могут принадлежать их авторам.
+The plugin code is released under the MIT license, see [LICENSE](LICENSE). It
+does not cover the icons in `icons/`:
+
+- `crown-3.svg`, `comment-3.svg`, `crosshairs.svg`, `arrow-external.svg` are
+  from the [Glyphs Poly](https://github.com/gorango/glyphs) set (Goran
+  Spasojevic), MIT license, see [icons/LICENSE-glyphs](icons/LICENSE-glyphs);
+- `_default_file.png`, `_default_folder.png`: their origin is not recorded,
+  and the rights to them may belong to their authors.

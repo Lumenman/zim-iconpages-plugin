@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-# Released under the GNU GPL version 3.
+# Released under the MIT license, see LICENSE.
 # This is a plugin for the Zim desktop wiki (zim-wiki.org).
 
 '''Loading and caching of the icons used by the IconPages plugin, and the

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 
-# Released under the GNU GPL version 3.
+# Released under the MIT license, see LICENSE.
 # This is a plugin for the Zim desktop wiki (zim-wiki.org).
 
 '''Side pane widget showing the page tree with a small icon per page.

@@ -177,8 +177,6 @@ class IconPagesNotebookExtension(NotebookExtension):
 		rows = self.index._db.execute(  # XXX private API
 			'SELECT * FROM pages WHERE source_file IS NOT NULL'
 		).fetchall()
-		if not rows:
-			return
 		logger.info('IconPages: scanning %i pages for icon shortcodes', len(rows))
 		self._backfill_rows = rows
 		self._backfill_pos = 0
@@ -223,9 +221,14 @@ class IconPagesNotebookExtension(NotebookExtension):
 		if self._backfill_pos >= len(self._backfill_rows):
 			try:
 				dropped = self.indexer.drop_orphans()
+				self.index.set_property(
+					IconsIndexer.PLUGIN_NAME, IconsIndexer.PLUGIN_DB_FORMAT)
+				# Zim does not commit when it exits. The connection is
+				# shared, but Zim itself commits between indexing steps.
+				self.index._db.commit()
 			except Exception:
 				dropped = 0
-				logger.exception('IconPages: failed to remove orphan icon rows')
+				logger.exception('IconPages: failed to finish the icon scan')
 			logger.info(
 				'IconPages: icon scan finished (%i orphan rows removed, %i pages skipped)',
 				dropped, self._backfill_failed)
@@ -269,8 +272,7 @@ class IconPagesNotebookExtension(NotebookExtension):
 		self.index.update_iter.remove_indexer(self.indexer)
 
 		IconsIndexer.teardown_db(self.index._db)
-
-		self.index.set_property(IconsIndexer.PLUGIN_NAME, None)
+		self.index._db.commit()
 		self.indexer = None
 
 

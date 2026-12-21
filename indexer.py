@@ -32,7 +32,11 @@ class IconsIndexer(IndexerBase):
 	'''
 
 	PLUGIN_NAME = 'iconpages'
-	PLUGIN_DB_FORMAT = '0.9'  # bump this if the table layout changes
+	#: Bump this to force a full rescan, e.g. if the table layout changes.
+	#: The key is only written once a scan has completed (see
+	#: C{_backfill_step()}), so without it the table is not to be trusted.
+	#: 0.10: same layout, repairs indexes left incomplete by 0.9.
+	PLUGIN_DB_FORMAT = '0.10'
 
 	#: Key this plugin used before it was renamed from "IconTags". The
 	#: table itself ("iconlist") is unchanged, so nothing needs to be
@@ -51,14 +55,14 @@ class IconsIndexer(IndexerBase):
 				icon TEXT
 			);
 		''')
-		db.execute('INSERT OR REPLACE INTO zim_index VALUES (?, ?)', 
-				   (cls.PLUGIN_NAME, cls.PLUGIN_DB_FORMAT))
 
 	@classmethod
 	def teardown_db(cls, db):
-		db.execute('DROP TABLE IF EXISTS "iconlist"')
+		# DELETE goes first: it opens a transaction, DROP TABLE does not and
+		# would take effect at once, even if the DELETE is never committed.
 		db.execute('DELETE FROM zim_index WHERE key = ?', (cls.PLUGIN_NAME,))
 		db.execute('DELETE FROM zim_index WHERE key = ?', (cls.LEGACY_PLUGIN_NAME,))
+		db.execute('DROP TABLE IF EXISTS "iconlist"')
 
 	@classmethod
 	def new_from_index(cls, index):

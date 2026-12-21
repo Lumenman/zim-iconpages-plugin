@@ -1,160 +1,160 @@
-# Поддержка плагина IconPages при обновлении Zim
+# Maintaining the IconPages plugin across Zim updates
 
-Этот плагин, в отличие от «обычного» приложения, зависит не только от
-задокументированного API плагинов Zim (`PLUGIN_WRITING.md` в исходниках
-Zim), но местами и от внутренних деталей реализации, которые Zim не
-гарантирует сохранять между версиями. Ниже — что именно проверять при
-обновлении Zim на новую версию, и как это проверить быстро и по существу,
-а не «руками покликать».
+Unlike an ordinary application, this plugin depends not only on Zim's
+documented plugin API (`PLUGIN_WRITING.md` in the Zim sources) but in places
+also on internal implementation details that Zim does not promise to keep
+between versions. This document describes what exactly to check when Zim is
+updated to a new version, and how to check it quickly and thoroughly rather
+than by "clicking around a bit".
 
-## Коротко: алгоритм действий при обновлении Zim
+## In short: what to do when Zim is updated
 
-1. Скачать исходники новой версии Zim (`.tar.gz` с github/сайта проекта).
-2. Прогнать все шесть сценариев из `tests/` против новых исходников
-   (см. раздел «Как прогнать тесты» ниже).
-3. Если тесты падают — смотреть traceback, он почти всегда прямо
-   указывает, какой из пунктов раздела «От чего зависит плагин» изменился.
-4. Поставить плагин в реальный Zim, открыть большой существующий notebook,
-   глазами проверить: боковая панель открывается, значки видны, Insert
-   Icon вставляет шорткод, Rescan Icons отрабатывает и **не сворачивает
-   дерево**.
-5. Обновить `plugin_info['help']` / версию в README, если формат данных
-   менялся (см. `PLUGIN_DB_FORMAT` ниже).
+1. Download the sources of the new Zim version (`.tar.gz` from GitHub or the
+   project site).
+2. Run all six scenarios from `tests/` against the new sources (see "Running
+   the tests" below).
+3. If tests fail, look at the traceback: it almost always points directly at
+   the item in "What the plugin depends on" that has changed.
+4. Install the plugin in a real Zim, open a large existing notebook and check
+   by eye: the side pane opens, icons are visible, Insert Icon inserts the
+   shortcode, Rescan Icons works and **does not collapse the tree**.
+5. Update `plugin_info['help']` and the version in the README if the data
+   format has changed (see `PLUGIN_DB_FORMAT` below).
 
-Дальше — детали.
+The details follow.
 
-## От чего зависит плагин
+## What the plugin depends on
 
-### 1. Официальный API плагинов (стабильный, но всё равно проверять)
+### 1. The official plugin API (stable, but check it anyway)
 
-Описан в `PLUGIN_WRITING.md` в корне исходников Zim. Используемые куски:
+Described in `PLUGIN_WRITING.md` in the root of the Zim sources. The parts
+used:
 
 - `zim.plugins.PluginClass`, `plugin_info`, `plugin_preferences`
 - `zim.plugins.find_extension`
 - `zim.notebook.NotebookExtension`
 - `zim.gui.notebookview.NotebookViewExtension`
-  (наследуется от `PageViewExtensionBase` в `zim/gui/pageview/__init__.py`
-  — оттуда `self.pageview`, `self.navigation`, `self.uistate`,
+  (inherits from `PageViewExtensionBase` in `zim/gui/pageview/__init__.py`,
+  which provides `self.pageview`, `self.navigation`, `self.uistate` and
   `add_sidepane_widget()`)
-- `zim.actions.action` (декоратор, `menuhints='insert'` / `'tools'`)
+- `zim.actions.action` (the decorator, `menuhints='insert'` / `'tools'`)
 - `zim.gui.widgets.Dialog`, `WindowSidePaneWidget`, `ScrolledWindow`,
   `LEFT_PANE`/`PANE_POSITIONS`
 
-Это официальный, документированный API — он меняется реже всего, но
-между мажорными версиями Zim (например 0.7x → 0.8x, если такая выйдет)
-может быть переработан целиком, как это уже было между 0.6x/0.7x и 0.77
-(старая версия плагина была написана как раз под API до этой переработки
-— полная история в комментариях `__init__.py`).
+This is the official, documented API, and it changes the least often. Still,
+it may be reworked completely between major Zim versions (for example 0.7x →
+0.8x, if that ever comes out), as already happened between 0.6x/0.7x and 0.77.
+The old version of the plugin was written for the API before that rework; the
+full story is in the comments in `__init__.py`.
 
-### 2. Внутренности индекса notebook'а (менее стабильные)
+### 2. Notebook index internals (less stable)
 
-`indexer.py` подключается напрямую к внутренним классам индексации:
+`indexer.py` hooks directly into internal indexing classes:
 
 - `zim.notebook.index.base.IndexerBase`, `IndexView`
-- `zim.notebook.index.pages.PagesViewInternal`
-- `zim.parse.tokenlist.TEXT`, `skip_to_end_token` — этот модуль **уже один
-  раз переезжал** (раньше назывался `zim.tokenparser`), при обновлении
-  Zim первым делом проверить, не переехал ли он снова
+- `zim.parse.tokenlist.TEXT`, `END` — this module **has already moved once**
+  (it used to be called `zim.tokenparser`), so when updating Zim, first check
+  whether it has moved again
 - `zim.formats.STRONG`
-- сигнал `'page-changed' (row, doc)` у `pagesindexer`, и то, что `doc`
-  поддерживает `.iter_tokens()` — это внутренний, недокументированный
-  контракт, ядро Zim держит его стабильным «по факту», но не обещает
+- the `'page-changed' (row, doc)` signal of `pagesindexer`, and the fact that
+  `doc` supports `.iter_tokens()` — this is an internal, undocumented contract
+  that the Zim core keeps stable in practice but does not promise
 
-`indexer.py` инкапсулирует логику создания и удаления таблиц в методах
-`setup_db` и `teardown_db`, используя безопасные параметризованные
-SQL-запросы (`?`). Однако он по-прежнему вынужден **принимать `index._db`
-напрямую** (приватное поле, подчёркивание в начале имени), так как ядро
-Zim не предоставляет публичного API для доступа к соединению SQLite,
-и это единственный способ завести свою таблицу в индексе.
+`indexer.py` encapsulates creating and removing its table in the methods
+`setup_db` and `teardown_db`, using safe parameterized SQL queries (`?`).
+However, it still has to **take `index._db` directly** (a private field, note
+the leading underscore), because the Zim core has no public API for accessing
+the SQLite connection, and this is the only way to add a table of our own to
+the index.
 
-Если Zim в новой версии поменяет схему таблицы `zim_index` (используется
-для хранения версии формата через `PLUGIN_DB_FORMAT`) или механизм
-регистрации indexer'ов (`update_iter.add_indexer()` /
-`remove_indexer()`) — это тут же уронит и `test_basic.py`.
+If a new Zim version changes the schema of the `zim_index` table (used to
+store the format version from `PLUGIN_DB_FORMAT`) or the mechanism for
+registering indexers (`update_iter.add_indexer()` / `remove_indexer()`),
+`test_basic.py` will break right away as well.
 
-### 3. Виджет дерева страниц (самая хрупкая часть)
+### 3. The page tree widget (the most fragile part)
 
-```markdown
-`panelview.py` наследуется от `zim.plugins.pageindex.PageTreeStoreBase` /
-`PageTreeView`. Чтобы не зависеть от жесткой раскладки базовых колонок,
-индекс колонки со значками вычисляется динамически:
+`panelview.py` inherits from `zim.plugins.pageindex.PageTreeStoreBase` /
+`PageTreeView`. To avoid depending on a fixed layout of the base columns, the
+index of the icon column is computed dynamically:
 
 ```python
 ICON_COL = len(PageTreeStoreBase.COLUMN_TYPES)
+```
 
-Если Zim добавит/уберёт колонку в `PageTreeStoreBase.COLUMN_TYPES` —
-`ICON_COL = 7` будет указывать не туда, и колонка с иконкой либо покажет
-мусор, либо упадёт с `TypeError: Invalid type` (см. историю багфиксов
-ниже — с этой ошибкой уже сталкивались один раз, из-за `None` в колонке).
+If this were hard-coded (`ICON_COL = 7`), it would point to the wrong place as
+soon as Zim added or removed a column in `PageTreeStoreBase.COLUMN_TYPES`, and
+the icon column would either show garbage or fail with `TypeError: Invalid
+type` (we have already run into this error once, because of a `None` in a
+column).
 
-Также важно для полноты вложенности текста при обновлении отступов:
-иконка сейчас встроена в ту же колонку `_pages_`, что и текст (см.
-`IconsPageTreeView.__init__` — `pages_column.pack_start(cr_icon, False)` +
-`pages_column.reorder(cr_icon, 0)`), а не отдельной колонкой — если Zim
-поменяет структуру `PageTreeView.__init__()` (например, добавит колонок
-или переименует `_pages_`), этот код нужно будет подогнать под новую
-структуру, иначе вернётся баг с невыровненными именами страниц.
+Another point matters for correct text indentation of nested pages: the icon
+is now built into the same `_pages_` column as the text (see
+`IconsPageTreeView.__init__`: `pages_column.pack_start(cr_icon, False)` +
+`pages_column.reorder(cr_icon, 0)`) rather than being a separate column. If
+Zim changes the structure of `PageTreeView.__init__()` (for example, adds
+columns or renames `_pages_`), this code has to be adapted to the new
+structure, or the bug with misaligned page names will come back.
 
-### 4. Известный баг самого Zim 0.77.2 (может быть исправлен в будущих версиях)
+### 4. A known bug in Zim 0.77.2 itself (may be fixed in later versions)
 
-`Index.flag_reindex()` в `zim/notebook/index/__init__.py` задевает не
-только файлы страниц, но и (по ошибке) корневую папку notebook'а — из-за
-этого плагин **не использует** `flag_reindex()`, а вместо этого читает
-уже существующие страницы напрямую через
-`notebook.get_page(...).get_parsetree()` (метод
-`_backfill_existing_pages()` в `__init__.py`). Перед `get_parsetree()`
-там вызывается `page.check_source_changed()` — без него `get_page()`
-отдаёт закэшированную страницу, и перескан «видит» то же самое дерево, из
-которого и взялась неверная запись в индексе (несохранённый буфер
-редактора `check_source_changed()` не трогает — он там источник истины).
-Если в будущей версии Zim этот баг исправят — наш обходной путь всё
-равно продолжит работать
-(он просто чуть менее «интегрирован» с остальным индексом), можно не
-трогать. Но если Zim **изменит** механизм индексации целиком — это первое
-место, которое стоит перепроверить.
+`Index.flag_reindex()` in `zim/notebook/index/__init__.py` affects not only
+the page files but also, by mistake, the notebook's root folder. Because of
+this the plugin **does not use** `flag_reindex()`, and instead reads existing
+pages directly through `notebook.get_page(...).get_parsetree()` (the
+`_backfill_existing_pages()` method in `__init__.py`). Before
+`get_parsetree()` it calls `page.check_source_changed()`: without that,
+`get_page()` returns a cached page, and the rescan "sees" the very same tree
+that the wrong index entry came from. (`check_source_changed()` leaves an
+unsaved editor buffer alone; there, the buffer is the source of truth.)
 
-## Как прогнать тесты
+If this bug is fixed in a future Zim version, our workaround will keep working
+(it is just slightly less "integrated" with the rest of the index), so it can
+be left alone. But if Zim **changes** the indexing mechanism as a whole, this
+is the first place to re-check.
 
-В `tests/` лежат шесть сценариев:
+## Running the tests
 
-| Файл | Что покрывает |
+There are six scenarios in `tests/`:
+
+| File | What it covers |
 |---|---|
-| `test_basic.py` | Индексация, модель боковой панели, значки по умолчанию, диалог Insert Icon, «Rescan Icons», полный teardown |
-| `test_live_editing.py` | Правка страницы на лету, удаление страницы, перескан без сворачивания дерева |
-| `test_case_and_sync.py` | Регистронезависимое сопоставление имён значков, выделение открытой страницы при загрузке |
-| `test_stale_index_recovery.py` | Самолечение испорченной записи через «Rescan Icons», сохранение развёрнутых веток, отсев осиротевших строк |
-| `test_index_persistence.py` | Что остаётся в файле индекса после закрытия и повторного открытия: перескан, отключение плагина, прерванный первый скан, починка индекса от версии `0.9` |
-| `test_tree_parity.py` | Панель разворачивает/сворачивает ветки при переключении страниц ровно так же, как встроенное «Содержание» |
+| `test_basic.py` | Indexing, the side pane model, default icons, the Insert Icon dialog, "Rescan Icons", full teardown |
+| `test_live_editing.py` | Editing a page on the fly, deleting a page, rescanning without collapsing the tree |
+| `test_case_and_sync.py` | Case-insensitive matching of icon names, selecting the open page on load |
+| `test_stale_index_recovery.py` | Repairing a corrupted entry through "Rescan Icons", keeping branches expanded, removing orphaned rows |
+| `test_index_persistence.py` | What remains in the index file after closing and reopening it: a rescan, disabling the plugin, an interrupted first scan, repairing an index left by version `0.9` |
+| `test_tree_parity.py` | The pane expands and collapses branches on page switches exactly like the built-in Page Index |
 
-Это не unit-тесты в чистом виде, а сценарии, которые
-поднимают настоящее (виртуальный дисплей + сокращённая версия) окно Zim,
-настоящий notebook и настоящий индекс, и прогоняют через них весь
-функционал плагина от начала до конца. Если они проходят — значит плагин
-реально работает с этой версией Zim, а не просто импортируется без
-исключений.
+These are not unit tests in the strict sense but scenarios. They use a real
+notebook and a real index, and all except `test_index_persistence.py` also
+bring up a real Zim window (a cut-down version, on a virtual display).
+Together they run the plugin's features from start to finish. If they pass,
+the plugin really works with this version of Zim, rather than merely importing
+without exceptions.
 
-### Разовая подготовка окружения (один раз на машину)
+### Setting up the environment (once per machine)
 
 ```bash
 apt-get update
 apt-get install -y gir1.2-gtk-3.0 python3-gi python3-gi-cairo xvfb
 ```
 
-### Подготовка исходников новой версии Zim
+### Preparing the sources of a new Zim version
 
 ```bash
-# Распаковать исходники новой версии Zim, например:
+# Unpack the sources of the new Zim version, for example:
 tar xzf zim-0.78.0.tar.gz
 cd zim-0.78.0
 
-# Положить плагин в стандартный путь поиска плагинов исходников
+# Put the plugin in the standard plugin search path of the sources
 cp -r /path/to/iconpages zim/plugins/iconpages
 
-# Положить тестовые скрипты в корень (там, где лежат папки zim/ и tests/)
+# Put the test scripts in the root (next to the zim/ and tests/ folders)
 cp /path/to/iconpages/tests/*.py .
 ```
 
-### Запуск
+### Running
 
 ```bash
 xvfb-run -a python3 test_basic.py
@@ -165,38 +165,38 @@ xvfb-run -a python3 test_index_persistence.py
 xvfb-run -a python3 test_tree_parity.py
 ```
 
-Оба должны напечатать в конце `ALL CHECKS PASSED` /
-`ALL ROUND-2 CHECKS PASSED` и завершиться с кодом 0. Если что-то упало —
-traceback покажет точную строчку и исключение; в 90% случаев это будет
-`ImportError`/`AttributeError` на переехавший или переименованный класс
-или функцию — тогда просто ищем, куда он переехал (`grep -rn "def
-имя_функции" zim/`), и поправляем импорт в соответствующем файле плагина.
+Each of them should end by printing a line of the form `ALL ... CHECKS PASSED`
+(`ALL CHECKS PASSED` for `test_basic.py`) and exit with code 0. If something
+fails, the traceback shows the exact line and exception. In 90% of cases it is
+an `ImportError`/`AttributeError` for a class or function that has been moved
+or renamed; then just find where it went (`grep -rn "def function_name" zim/`)
+and fix the import in the corresponding plugin file.
 
-Пятиминутные GTK-CRITICAL предупреждения вида
+GTK-CRITICAL warnings such as
 `gtk_tree_model_filter_convert_iter_to_child_iter: assertion 'valid ==
-TRUE' failed` в самом конце вывода, **после** строки `ALL CHECKS PASSED`
-— это не ошибка, а побочный эффект того, что тестовый скрипт резко
-завершается и GTK убирает объекты в непредсказуемом порядке. Если
-скрипт напечатал `ALL CHECKS PASSED` и вышел с кодом 0 — всё в порядке.
+TRUE' failed` at the very end of the output, **after** the `PASSED` line, are
+not an error. They are a side effect of the test script exiting abruptly while
+GTK cleans up its objects in an unpredictable order. If the script printed its
+`PASSED` line and exited with code 0, everything is fine.
 
-### Запуск на Windows (MSYS2)
+### Running on Windows (MSYS2)
 
-PyGObject под обычный Python для Windows через pip не ставится — нужен
-Python из MSYS2 (окружение mingw64):
+PyGObject cannot be installed through pip for the regular Python for Windows;
+you need Python from MSYS2 (the mingw64 environment):
 
 ```bash
 pacman -S --needed mingw-w64-x86_64-python-gobject mingw-w64-x86_64-gtk3 \
     mingw-w64-x86_64-librsvg mingw-w64-x86_64-python-cairo
 export PATH=/c/msys64/mingw64/bin:$PATH
-python3 test_basic.py   # и остальные; Xvfb не нужен, окна мелькнут на экране
+python3 test_basic.py   # and the others; no Xvfb needed, windows will flash by
 ```
 
-Подготовка исходников Zim — как выше.
+Prepare the Zim sources as described above.
 
-### Быстрая ручная проверка (если не хочется поднимать окружение с Xvfb)
+### A quick manual check (if you do not want to set up Xvfb)
 
-Минимальный дымовой тест — просто убедиться, что плагин корректно
-импортируется на новой версии, без реального GTK-дисплея:
+A minimal smoke test that only makes sure the plugin imports correctly on the
+new version, without a real GTK display:
 
 ```bash
 cd zim-0.78.0
@@ -208,373 +208,363 @@ print('OK:', plugin)
 "
 ```
 
-Это НЕ заменяет `test_basic.py` (не проверяет реальную работу с
-notebook'ом/окном), но быстро ловит явные ImportError на переехавшие
-модули/функции ещё до того, как разворачивать окружение с Xvfb.
+This does NOT replace `test_basic.py` (it does not check real work with a
+notebook or window), but it quickly catches obvious ImportErrors for moved
+modules and functions before you set up an environment with Xvfb.
 
-## Чеклист по каждому файлу плагина
+## Checklist for each plugin file
 
-| Файл | На что обратить внимание при обновлении Zim |
+| File | What to look at when updating Zim |
 |---|---|
-| `iconutils.py` | Самодостаточный, ни от чего во внутренностях Zim не зависит (только `gi.repository.GdkPixbuf`) — обычно не требует правок вообще. Единственная внешняя зависимость — загрузчики форматов GdkPixbuf (в первую очередь SVG), см. раздел ниже |
-| `indexer.py` | Импорты `zim.parse.tokenlist`, `zim.formats.STRONG`; сигнатура `on_page_changed(self, o, row, doc)`; `index._db.executescript` |
-| `panelview.py` | Раскладка колонок `PageTreeStoreBase.COLUMN_TYPES`; структура `PageTreeView.__init__()` (колонка `_pages_`, `_cr1`); `TreeModelMixinBase.teardown()`; сигнатуры `PagesTreeModelMixin.on_page_row_changed/-deleted` (перекрыты ради инвалидации кэша значков) |
-| `__init__.py` | `NotebookExtension`/`NotebookViewExtension` базовые классы; `@action(..., menuhints=...)`; `PageViewExtensionBase.teardown()`; набор опций вида в `plugin_preferences` должен соответствовать `PageIndexPlugin.plugin_preferences` |
+| `iconutils.py` | Self-contained and independent of Zim internals (it only uses `gi.repository.GdkPixbuf`), so it usually needs no changes at all. The only external dependency is the GdkPixbuf format loaders (SVG first of all), see the section below |
+| `indexer.py` | The imports `zim.parse.tokenlist` and `zim.formats.STRONG`; the signature `on_page_changed(self, o, row, doc)`; the private `index._db` |
+| `panelview.py` | The column layout in `PageTreeStoreBase.COLUMN_TYPES`; the structure of `PageTreeView.__init__()` (the `_pages_` column, `_cr1`); `TreeModelMixinBase.teardown()`; the signatures of `PagesTreeModelMixin.on_page_row_changed/-deleted` (overridden to invalidate the icon cache) |
+| `__init__.py` | The `NotebookExtension`/`NotebookViewExtension` base classes; `@action(..., menuhints=...)`; `PageViewExtensionBase.teardown()`; the set of view options in `plugin_preferences` must match `PageIndexPlugin.plugin_preferences` |
 
-### Предупреждение на будущее: `row_activated` vs `do_row_activated`
+### Note for the future: `row_activated` vs `do_row_activated`
 
-Если когда-нибудь понадобится добавить ещё один `Gtk.TreeView`/
-`SingleClickTreeView` с обработкой кликов по строкам (в текущем плагине
-таких сейчас нет — раньше был в удалённом `tagsmanager.py`, там же эта
-ошибка была допущена и исправлена) — важно помнить:
-`Gtk.TreeView.row_activated(path, column)` — это **встроенный метод**,
-который *инициирует* сигнал `'row-activated'`, а не место для
-переопределения обработчика. `SingleClickTreeView` вызывает именно его
-при одиночном клике. Обработчик нужно переопределять как
-`do_row_activated(self, treepath, column)` (это GObject-vfunc для
-сигнала), иначе клики по строкам просто перестанут работать без
-какой-либо ошибки в консоли — тихая поломка.
+This matters if you ever need to add another `Gtk.TreeView`/
+`SingleClickTreeView` that handles clicks on rows. (The plugin has none at the
+moment; there used to be one in `tagsmanager.py`, since removed, where this
+very mistake was made and fixed.) `Gtk.TreeView.row_activated(path, column)`
+is a **built-in method** that *emits* the `'row-activated'` signal, not a
+place to override the handler. It is what `SingleClickTreeView` calls on a
+single click. The handler has to be overridden as
+`do_row_activated(self, treepath, column)` (the GObject vfunc for the signal);
+otherwise clicks on rows simply stop working, with no error in the console.
 
-### Предупреждение на будущее: общий итератор токенов в `_extract_icon()`
+### Note for the future: the shared token iterator in `_extract_icon()`
 
-`IconsIndexer._extract_icon()` идёт по потоку токенов `for`-циклом, а
-вложенная `find_text()` читает **тот же самый итератор**.
-`for` гасит `StopIteration` только от собственного вызова `__next__`, но
-не от того, что бросили в теле цикла, — поэтому голый `next(token_iter)`
-на исчерпанном потоке улетал наружу и ронял индексацию всей страницы
-(достаточно оборванного жирного фрагмента в конце текста). Сейчас
-`find_text()` сама обходит поток `for`-циклом (как `skip_to_end_token()`
-из `zim.parse.tokenlist`) и собирает **все** TEXT-токены до парного
-конца жирного фрагмента: вложенный объект (ссылка, картинка) разбивает
-текст на несколько токенов, и шорткод может стоять после него. Если
-будешь трогать эту функцию — не возвращай голый `next()` и чтение
-только первого токена.
+`IconsIndexer._extract_icon()` walks the token stream with a `for` loop, and
+the nested `find_text()` reads **the same iterator**. `for` only absorbs a
+`StopIteration` from its own `__next__` call, not one raised in the loop body.
+A bare `next(token_iter)` on an exhausted stream therefore used to escape and
+break indexing of the whole page (an unterminated bold fragment at the end of
+the text was enough). Now `find_text()` walks the stream with a `for` loop of
+its own (like `skip_to_end_token()` in `zim.parse.tokenlist`) and collects
+**all** TEXT tokens up to the matching end of the bold fragment: a nested
+object (a link or image) splits the text into several tokens, and the
+shortcode may come after it. If you change this function, do not bring back
+the bare `next()` or reading only the first token.
 
-### Предупреждение на будущее: набор форматов зависит от загрузчиков GdkPixbuf
+### Note for the future: the set of formats depends on the GdkPixbuf loaders
 
-`iconutils.py` принимает `.svg`, `.png` и `.ico` — именно в этом порядке
-приоритета (`ICON_EXTENSIONS`). Порядок не произвольный:
+`iconutils.py` accepts `.svg`, `.png` and `.ico`, in exactly this order of
+priority (`ICON_EXTENSIONS`). The order is not arbitrary:
 
-- **SVG первым**, потому что он рендерится *в* запрошенный размер, а не
-  масштабируется из фиксированного растра, а настройка размера значка
-  доходит до 64 px при 16 px у штатных PNG;
-- **PNG раньше ICO**, потому что `.ico` — это просто контейнер растров
-  фиксированного размера: GdkPixbuf всё равно выберет одну картинку из
-  него и отмасштабирует ровно так же, как отмасштабировал бы PNG,
-  преимуществ никаких, а старые разновидности формата (палитра,
-  AND-маска вместо альфы) как раз и рисуются хуже всего. ICO поддержан
-  потому, что в нём приходят виндовые наборы значков, а не потому, что
-  это хороший исходный формат.
+- **SVG first**, because it is rendered *at* the requested size rather than
+  scaled from a fixed bitmap, and the icon size preference goes up to 64 px,
+  while the bundled PNGs are 16 px;
+- **PNG before ICO**, because an `.ico` is just a container of fixed-size
+  bitmaps: GdkPixbuf still picks one image from it and scales it exactly as it
+  would scale a PNG. It has no advantages, and the older variants of the
+  format (a palette, an AND mask instead of alpha) are the ones that render
+  worst. ICO is supported because Windows icon sets come in it, not because it
+  is a good source format.
 
-Не всякий формат встроен в GdkPixbuf: SVG приходит отдельным
-модулем-загрузчиком (librsvg), и его может не быть. Само ядро Zim по этой
-причине сканирует только PNG (см. комментарий в `zim/gui/__init__.py`:
-«not all installs have svg support»). ICO обычно встроен, но принимать
-это на веру тоже незачем.
+Not every format is built into GdkPixbuf: SVG comes from a separate loader
+module (librsvg), which may be missing. This is why the Zim core itself only
+scans for PNG (see the comment in `zim/gui/__init__.py`: "not all installs
+have svg support"). ICO is usually built in, but there is no reason to take
+that on trust either.
 
-Поэтому `_get_supported_extensions()` один раз опрашивает
-`GdkPixbuf.Pixbuf.get_formats()` и возвращает **подмножество**
-`ICON_EXTENSIONS`, которое эта установка реально умеет декодировать;
-`_scan()` пропускает файлы с остальными расширениями и пишет в лог
-предупреждение со списком проигнорированных и с перечнем поддержанных
-форматов. Без этой проверки такой файл молча превращался бы в красную
-заглушку `_no_image` без каких-либо подсказок в интерфейсе.
+So `_get_supported_extensions()` queries `GdkPixbuf.Pixbuf.get_formats()` once
+and returns the **subset** of `ICON_EXTENSIONS` that this installation can
+actually decode. `_scan()` skips files with the other extensions and logs a
+warning that lists the ignored files and the supported formats. Without this
+check, such a file would silently turn into the red `_no_image` placeholder,
+with no hint in the interface.
 
-Отсюда следствия для тестов и правок:
+What this means for tests and changes:
 
-- новое расширение добавляется **только** в `ICON_EXTENSIONS`, в нужную
-  позицию по приоритету — проверка доступности и пропуск в `_scan()`
-  общие и подстроятся сами. Отдельных веток «если это формат X» больше
-  быть не должно;
-- проверки форматов в `tests/test_case_and_sync.py` **условные** — они
-  смотрят на `_get_supported_extensions()` и в отсутствие загрузчика
-  проверяют обратное поведение (файл проигнорирован, PNG с тем же именем
-  работает). Не превращайте их в безусловные: тесты должны проходить и
-  на голой машине без librsvg;
-- `_get_supported_extensions()` кэширует результат в модульной
-  переменной `_supported_extensions`. Если понадобится перепроверка в
-  рантайме (вряд ли — загрузчики не появляются на ходу), сбрасывать надо
-  именно её, а `IconStore.clear_cache()` её не трогает намеренно: она
-  сбрасывает список файлов и пиксбуфы, но не набор форматов;
-- при полном отказе `get_formats()` фолбэк — **только PNG**. Соблазн
-  сделать фолбэк «оптимистичным» (считать поддержанным всё) надо
-  давить: тогда `.svg` с приоритетом перекроет одноимённый `.png` и все
-  значки превратятся в те самые молчаливые заглушки.
+- a new extension is added **only** to `ICON_EXTENSIONS`, at the right place
+  in the priority order; the availability check and the skipping in `_scan()`
+  are generic and adapt on their own. There should be no more separate "if the
+  format is X" branches;
+- the format checks in `tests/test_case_and_sync.py` are **conditional**: they
+  look at `_get_supported_extensions()` and, if the loader is missing, check
+  the opposite behavior (the file is ignored, and a PNG with the same name
+  works). Do not make them unconditional: the tests must also pass on a bare
+  machine without librsvg;
+- `_get_supported_extensions()` caches its result in the module variable
+  `_supported_extensions`. If you need to re-check at runtime (unlikely, since
+  loaders do not appear on the fly), that is the variable to reset.
+  `IconStore.clear_cache()` deliberately does not touch it: it resets the file
+  list and the pixbufs, but not the set of formats;
+- if `get_formats()` fails completely, the fallback is **PNG only**. Resist
+  the temptation to make the fallback "optimistic" (treat everything as
+  supported): a higher-priority `.svg` would then hide the `.png` of the same
+  name, and all icons would turn into those same silent placeholders.
 
-Кэш пиксбуфов ключуется парой `(имя, размер)`, поэтому векторные значки
-корректно перерисовываются под каждый размер, а не масштабируются из
-одного растра — ради этого SVG и добавлялся.
+The pixbuf cache is keyed by the pair `(name, size)`, so vector icons are
+correctly redrawn for every size rather than scaled from a single bitmap. That
+is the whole reason SVG was added.
 
-### Предупреждение на будущее: ничего не добавлять поверх `set_current_page()`
+### Note for the future: do not add anything on top of `set_current_page()`
 
-`PageTreeView.set_current_page()` — это законченная операция: она сама
-вызывает `restore_autoexpanded_path()` (свернуть ветку, автоматически
-раскрытую под предыдущую страницу) и затем `select_treepath()` (раскрыть
-и выделить новую). Встроенное «Содержание» в `on_page_changed()` не
-делает больше **ничего**, и наш `IconPagesPluginWidget.set_page()` тоже
-не должен.
+`PageTreeView.set_current_page()` is a complete operation: it calls
+`restore_autoexpanded_path()` itself (collapse the branch that was expanded
+automatically for the previous page) and then `select_treepath()` (expand and
+select the new one). The built-in Page Index does **nothing** else in
+`on_page_changed()`, and neither should our
+`IconPagesPluginWidget.set_page()`.
 
-Здесь уже была ошибка: `set_page()` перепроверял выделение после вызова
-и при несовпадении звал `select_treepath()` повторно. Выглядит безобидно,
-но `select_treepath()` попутно вызывает `_store_expanded_path()`, который
-запоминает, **до какой строки сворачиваться в следующий раз**. Повторный
-вызов уже после раскрытия ветки записывал в качестве точки восстановления
-саму раскрытую строку — и следующее переключение сворачивало меньше, чем
-должно. Внешне: дерево плагина ведёт себя «немного не так», как
-«Содержание». Срабатывало это тогда, когда `get_selected_path()` не
-возвращал страницу — например, для строк-заглушек без записи в индексе.
+There was a bug here before: `set_page()` re-checked the selection after the
+call and, if it did not match, called `select_treepath()` again. That looks
+harmless, but `select_treepath()` also calls `_store_expanded_path()`, which
+remembers **which row to collapse back to next time**. A second call, made
+after the branch had already been expanded, recorded the expanded row itself
+as the restore point, and the next page switch collapsed less than it should
+have. From the outside, the plugin's tree behaved "slightly differently" from
+Page Index. It happened whenever `get_selected_path()` did not return the
+page, for example for placeholder rows without an index entry.
 
-Исключение из этого правила ровно одно и оно намеренное:
-`IconsPageTreeView.set_current_page()` и `restore_autoexpanded_path()`
-перекрыты **только ради логирования** — каждая пишет одну строку в
-`logger.debug()` и сразу зовёт родителя, поведения не меняет. Нужны они
-потому, что ядро штатно не сворачивает ветку в трёх случаях (раскрыта
-подветка предыдущей страницы; ветка была раскрыта руками, а не
-автораскрытием; `_autoexpanded` не взведён, т.к. переход прошёл мимо
-`select_treepath()`), и снаружи это неотличимо от бага. Логи видны при
-запуске `zim --debug`. Если будете править — новый код в эти методы
-добавлять нельзя, только log-строки.
+There is exactly one exception to this rule, and it is intentional:
+`IconsPageTreeView.set_current_page()` and `restore_autoexpanded_path()` are
+overridden **for logging only**. Each writes one line to `logger.debug()` and
+calls straight through to the parent, without changing the behavior. They are
+needed because the core deliberately does not collapse a branch in three cases
+(a sub-branch of the previous page is expanded; the branch was expanded by
+hand rather than automatically; `_autoexpanded` is not set because the switch
+bypassed `select_treepath()`), and from the outside this cannot be told apart
+from a bug. The log lines are visible when running `zim --debug`. If you edit
+these methods, do not add any code to them other than log lines.
 
-Второе отличие от «Содержания», из той же оперы: у него модель дерева
-строится один раз на всё время жизни окна, а наш виджет умеет её
-**пересобирать** (`reload_model()`). Здесь два слоя защиты.
+The second difference from Page Index is of the same kind: Page Index builds
+its tree model once for the lifetime of the window, while our widget can
+**rebuild** its model (`reload_model()`). There are two layers of protection
+here.
 
-Во-первых, сигнал `changed` от настроек — ненадёжный признак реальной
-правки. Он приходит и от пустого OK в диалоге «Configure Plugin»
-(`PluginConfigureDialog.do_response_ok` делает `preferences.update()`
-безусловно), и — что коварнее — от gio-монитора файла `preferences.conf`
-(`INIConfigFile.on_file_changed`): **любая** перезапись файла (сохранение
-любых настроек из любого диалога, второй процесс Zim, инструмент
-синхронизации/бэкапа) заставляет Zim перечитать его, а
-`ControlledDict.__setitem__` эмитит `changed` даже когда значение не
-изменилось. Пока виджет пересобирал модель на каждый такой сигнал,
-раскрытые вручную ветки схлопывались в «случайный», никак не связанный с
-самим деревом момент — «Содержание»-то свою модель не трогает. Поэтому
-`on_preferences_changed()` хранит применённый размер значков в
-`self._applied_icon_size` и зовёт `reload_model()` только при реальной
-его смене (это единственная настройка, от которой зависит модель; смену
-`pane` отрабатывает свой обработчик в `add_sidepane_widget()`).
+First, the `changed` signal from the preferences is not a reliable sign of an
+actual edit. It is also emitted when you press OK in the "Configure Plugin"
+dialog without changing anything (`PluginConfigureDialog.do_response_ok` calls
+`preferences.update()` unconditionally) and, more treacherously, by the gio
+monitor on `preferences.conf` (`INIConfigFile.on_file_changed`): **any**
+rewrite of the file (saving any preferences from any dialog, a second Zim
+process, a sync or backup tool) makes Zim re-read it, and
+`ControlledDict.__setitem__` emits `changed` even if the value is the same.
+While the widget rebuilt the model on every such signal, branches expanded by
+hand collapsed at a "random" moment that had nothing to do with the tree
+itself, whereas Page Index does not touch its model. That is why
+`on_preferences_changed()` keeps the applied icon size in
+`self._applied_icon_size` and calls `reload_model()` only when it really
+changes. (It is the only preference the model depends on; a change of `pane`
+is handled by its own handler in `add_sidepane_widget()`.)
 
-Во-вторых, после `set_model()` надо руками восстановить три вещи, иначе
-деревья тихо расходятся:
+Second, after `set_model()` three things have to be restored by hand, or the
+trees silently drift apart:
 
-1. новая модель не знает текущей страницы — дерево перестаёт следовать за
-   открытой записью до следующего переключения. Поэтому виджет запоминает
-   её в `self._current_page` (в `set_page()`) и переприменяет после
-   пересборки;
-2. `PageTreeView._autoexpanded` хранит `Gtk.TreeRowReference`, созданные
-   **против старой модели** (`_store_expanded_path()`). `set_model()` их
-   не сбрасывает, а `restore_autoexpanded_path()` спокойно достанет из
-   них путь и свернёт то, что оказалось на этом месте в новом дереве.
-   Просто обнулить его тоже нельзя (так было раньше, и
-   `test_tree_parity.py` это ловит): тогда `set_page()` запишет точку
-   сворачивания по уже раскрытой ветке, и при следующем переключении она
-   не свернётся. Поэтому `reload_model()` запоминает **пути** из старых
-   ссылок (новая модель строится из того же индекса — пути те же) и
-   создаёт по ним ссылки в новой модели. Публичного API нет — помечено
-   `XXX`;
-3. `set_model()` сбрасывает развёрнутость всех строк, а «Содержание» свою
-   сохраняет — поэтому `reload_model()` перед пересборкой собирает имена
-   страниц раскрытых строк (`map_expanded_rows()`) и разворачивает их в
-   новой модели заново. Ссылки из п. 2 восстанавливаются **после** этого,
-   а `set_page()` идёт последним: он сворачивает автораскрытую ветку до
-   прежнего состояния, раскрывает её снова и записывает ту же точку
-   сворачивания, что и у «Содержания».
+1. the new model does not know the current page, so the tree stops following
+   the open page until the next switch. The widget therefore remembers it in
+   `self._current_page` (in `set_page()`) and applies it again after the
+   rebuild;
+2. `PageTreeView._autoexpanded` holds `Gtk.TreeRowReference` objects created
+   **against the old model** (`_store_expanded_path()`). `set_model()` does
+   not reset them, and `restore_autoexpanded_path()` will happily take a path
+   from them and collapse whatever is at that place in the new tree. Simply
+   clearing it does not work either (that is how it used to be, and
+   `test_tree_parity.py` catches it): `set_page()` would then record the
+   collapse point from a branch that is already expanded, and it would not
+   collapse on the next switch. So `reload_model()` remembers the **paths**
+   from the old references (the new model is built from the same index, so the
+   paths are the same) and creates references for them in the new model. There
+   is no public API for this; the place is marked `XXX`;
+3. `set_model()` resets the expanded state of all rows, while Page Index keeps
+   its own. So before the rebuild `reload_model()` collects the page names of
+   the expanded rows (`map_expanded_rows()`) and expands them again in the new
+   model. The references from item 2 are restored **after** that, and
+   `set_page()` comes last: it collapses the auto-expanded branch to its
+   previous state, expands it again and records the same collapse point as
+   Page Index has.
 
-Сравнение с эталоном автоматизировано в `tests/test_tree_parity.py`: обе
-панели открываются в одном окне, прогоняется последовательность
-переключений, после каждого сверяются множество развёрнутых строк и
-текущее выделение. Отдельным блоком проверяется, что пересборка модели
-(и «пустой» `changed`, и реальная смена `icon_size`) не ломает
-синхронизацию ни сразу, ни при последующих переключениях.
+The comparison with the reference is automated in `tests/test_tree_parity.py`:
+both panes are opened in one window, a sequence of page switches is run, and
+after each one the set of expanded rows and the current selection are
+compared. A separate block checks that rebuilding the model (both an "empty"
+`changed` and an actual change of `icon_size`) does not break the
+synchronization, either immediately or on later switches.
 
-Опции вида (`use_drag_and_drop`, `autoexpand`, `autocollapse`,
-`use_hscroll`, `use_tooltip`, `tree_lines`) у плагина те же, что у
-«Содержания», с теми же подписями и значениями по умолчанию (подписи
-скопированы дословно, чтобы работали существующие переводы), и
-применяются в `apply_view_preferences()` — прямом аналоге
-`PageIndexNotebookViewExtension.on_preferences_changed()`. Это setters
-уровня виджета: дёшевы, идемпотентны и не трогают модель, поэтому
-`on_preferences_changed()` переприменяет их на **каждый** сигнал
-`changed` (включая ложные), а `reload_model()` оставлен только за
-`icon_size`. Не переносите применение опций вида внутрь `reload_model()`
-— это вернёт сворачивание дерева на каждую перезапись `preferences.conf`.
-Деревья ведут себя одинаково, только пока эти опции выставлены одинаково
-в обоих плагинах (`tests/test_tree_parity.py` сверяет конфигурации
-панелей перед сравнением, а отдельным шагом проверяет, что смена опции
-вида не пересобирает модель). При обновлении Zim стоит свериться со
-списком `PageIndexPlugin.plugin_preferences`: новую опцию вида, если её
-добавят в ядро, нужно продублировать и здесь.
+The plugin has the same view options as Page Index (`use_drag_and_drop`,
+`autoexpand`, `autocollapse`, `use_hscroll`, `use_tooltip`, `tree_lines`),
+with the same labels and defaults (the labels are copied verbatim so that
+existing translations work). They are applied in `apply_view_preferences()`,
+the direct counterpart of
+`PageIndexNotebookViewExtension.on_preferences_changed()`. These are
+widget-level setters: cheap, idempotent, and they do not touch the model. So
+`on_preferences_changed()` applies them again on **every** `changed` signal
+(including spurious ones), while `reload_model()` is reserved for `icon_size`.
+Do not move applying the view options into `reload_model()`: that would bring
+back collapsing the tree on every rewrite of `preferences.conf`. The trees
+behave identically only while these options are set the same in both plugins
+(`tests/test_tree_parity.py` checks the pane configurations against each other
+before comparing, and checks in a separate step that changing a view option
+does not rebuild the model). When updating Zim, check the list in
+`PageIndexPlugin.plugin_preferences`: if the core gains a new view option, it
+has to be duplicated here as well.
 
-### Предупреждение на будущее: кэш строк в `IconsTreeStore` и сигналы индекса
+### Note for the future: the row cache in `IconsTreeStore` and index signals
 
-Кэш `IconsTreeStore._cache` ключуется **именем страницы** и хранит в том
-числе готовый pixbuf, а значок по умолчанию зависит от
-`row['n_children']` (папка/файл). Ядро при создании/удалении подстраницы
-эмитит `page-row-changed` для родителя (`update_parent()` в
-`zim/notebook/index/pages.py`), поэтому `IconsTreeStore` перекрывает
-`on_page_row_changed` / `on_page_row_deleted` из `PagesTreeModelMixin` и
-первым делом выкидывает имя страницы из своего кэша, после чего отдаёт
-управление в миксин (тот эмитит `row-changed`, и перерисовка уже считает
-значение заново). Без этого страница, у которой появилась первая
-подстраница, продолжала показывать значок «файла» (а после удаления
-последней — «папки»), и у пересозданной страницы оставался значок из
-прошлой жизни: таймер очистки кэша срабатывает только при переполнении
-(`CACHE_MAX_SIZE`), на маленьком notebook'е — никогда. При обновлении
-Zim проверить, что сигнатуры обработчиков миксина не поменялись
-(`on_page_row_changed(o, row, oldrow)`, `on_page_row_deleted(o, row)`) —
-перекрытия обязаны совпадать с ними. Покрыто в
-`tests/test_live_editing.py` (шаг про папку/файл).
+The `IconsTreeStore._cache` cache is keyed by **page name** and stores, among
+other things, the finished pixbuf, while the default icon depends on
+`row['n_children']` (folder/file). When a child page is created or deleted,
+the core emits `page-row-changed` for the parent (`update_parent()` in
+`zim/notebook/index/pages.py`). `IconsTreeStore` therefore overrides
+`on_page_row_changed` / `on_page_row_deleted` from `PagesTreeModelMixin`: it
+first drops the page name from its cache and then hands control to the mixin
+(which emits `row-changed`, so that the redraw computes the value afresh).
+Without this, a page that got its first child page kept showing the "file"
+icon (and the "folder" icon after its last child was deleted), and a page that
+was deleted and created again kept the icon from its previous life: entries
+are evicted from the cache only when it overflows (`CACHE_MAX_SIZE`), which on
+a small notebook never happens. When updating Zim, check that the signatures
+of the mixin handlers have not changed (`on_page_row_changed(o, row, oldrow)`,
+`on_page_row_deleted(o, row)`), because the overrides must match them. This is
+covered by `tests/test_live_editing.py` (the folder/file step).
 
-### Перескан обновляет две независимые вещи
+### A rescan refreshes two independent things
 
-«Rescan Icons» обязано покрывать **оба** слоя кеша, иначе снаружи это
-выглядит как «пункт меню ничего не делает»:
+"Rescan Icons" has to cover **both** cache layers, otherwise it looks from the
+outside as if "the menu item does nothing":
 
-1. **Файлы значков.** `ICONS` (`iconutils.py`) — синглтон на процесс:
-   список файлов (`_names`/`_files`) читается с диска один раз в
-   `_scan()`, готовые pixbuf'ы лежат в `_pixbuf_cache` до перезапуска
-   Zim. Плюс `IconsTreeStore._cache` держит уже посчитанный pixbuf на
-   каждую страницу. Поэтому положенный/заменённый файл в `icons/` не
-   виден вообще ничем, пока эти кеши не сброшены — этим занимается
-   `IconPagesPluginWidget.refresh_icons()`:
-   `ICONS.clear_cache()` + `IconsTreeStore.invalidate_icons()` +
-   `treeview.queue_draw()` (GtkTreeView тянет значения ячеек из модели
-   заново на каждую отрисовку, так что пересобирать модель не нужно).
-2. **Соответствие страница → имя значка** в индексе — это
+1. **The icon files.** `ICONS` (`iconutils.py`) is a per-process singleton:
+   the file list (`_names`/`_files`) is read from disk once in `_scan()`, and
+   finished pixbufs stay in `_pixbuf_cache` until Zim is restarted. In
+   addition, `IconsTreeStore._cache` holds an already computed pixbuf for each
+   page. So a file added or replaced in `icons/` is not visible anywhere until
+   these caches are cleared. That is the job of
+   `IconPagesPluginWidget.refresh_icons()`: `ICONS.clear_cache()` +
+   `IconsTreeStore.invalidate_icons()` + `treeview.queue_draw()` (GtkTreeView
+   fetches cell values from the model again on every draw, so there is no need
+   to rebuild the model).
+2. **The page → icon name mapping** in the index. That is
    `IconPagesNotebookExtension.rescan()`.
 
-   Источник текста — `page.get_parsetree()` после
-   `check_source_changed()`. Для страницы, открытой в редакторе с
-   **несохранёнными** правками, это буфер, а не файл: перескан запишет
-   значок из буфера, тогда как фоновая переиндексация ядра читает файл.
-   Это осознанно (буфер — актуальное состояние), расхождение уходит при
-   сохранении. Побочный эффект: `get_parsetree()` сбрасывает
-   `set_modified(False)` у GTK-буфера; правки это не теряет — решение о
-   сохранении принимает `Page.modified`, а не флаг буфера.
+   The text comes from `page.get_parsetree()` after `check_source_changed()`.
+   For a page that is open in the editor with **unsaved** changes this is the
+   buffer, not the file: the rescan stores the icon from the buffer, while the
+   core's background reindexing reads the file. This is deliberate (the buffer
+   is the current state), and the difference goes away on save. A side effect:
+   `get_parsetree()` calls `set_modified(False)` on the GTK buffer. This does
+   not lose any changes, because the decision to save is based on
+   `Page.modified`, not on the buffer flag.
 
-Ловушка, из-за которой это и сломалось: второй слой сам по себе тихо
-ничего не делает, если текст страниц не менялся. `_ind_insert()`
-(`indexer.py`) выходит по `row[0] == icon` **без** сигнала
-`iconlist-changed`, а значит — без единой перерисовки строки. Ровно
-этот сценарий и был у пользователя: значки были красными плейсхолдерами
-`_no_image`, файлы дописали, шорткоды в тексте не трогали.
+The trap that caused the original breakage: on its own, the second layer
+silently does nothing if the page text has not changed. `_ind_insert()`
+(`indexer.py`) returns early on `row[0] == icon` **without** an
+`iconlist-changed` signal, and therefore without redrawing a single row. This
+was exactly the user's situation: the icons were red `_no_image` placeholders,
+the missing files were then added, and the shortcodes in the text were not
+touched.
 
-### Предупреждение на будущее: перескан не должен пересобирать модель
+### Note for the future: a rescan must not rebuild the model
 
-Инвариант: **«Rescan Icons» не сворачивает дерево.** Держится он на том,
-что `rescan()` не трогает `reload_model()`. Любая пересборка модели — это
-буквально новый объект `Gtk.TreeModel`, и GTK при `set_model()` теряет и
-развёрнутые ветки, и позицию прокрутки. Обновления вместо этого идут по
-одной странице: `iconlist-changed` → `IconPagesPluginWidget.update_page()`
-→ `IconsTreeStore.update_page()` → `row-changed` на конкретной строке.
+The invariant: **"Rescan Icons" does not collapse the tree.** It holds because
+`rescan()` does not touch `reload_model()`. Any model rebuild is literally a
+new `Gtk.TreeModel` object, and on `set_model()` GTK loses both the expanded
+branches and the scroll position. Updates go through one page at a time
+instead: `iconlist-changed` → `IconPagesPluginWidget.update_page()` →
+`IconsTreeStore.update_page()` → `row-changed` on that particular row.
 
-Осторожно с косвенным путём: виджет подписан на
-`plugin.preferences 'changed'` и на любое изменение настроек делает
-`reload_model()`. Поэтому нельзя реализовывать перескан «через
-переключение опции» — именно так это и было сделано раньше (опцией
-`enable_indexing`), и дерево сворачивалось. Если понадобится новый способ
-принудительно перечитать значки — зовите `rescan()`, а не
-`reload_model()` и не переключение preference.
+Beware of the indirect route: the widget is subscribed to
+`plugin.preferences 'changed'` and calls `reload_model()` when the icon size
+changes. So a rescan must not be implemented "by toggling an option". That is
+exactly how it was done before (with the `enable_indexing` option), and the
+tree collapsed. If you need a new way to force icons to be re-read, call
+`rescan()`, not `reload_model()`, and do not toggle a preference.
 
-Проверяется в `tests/test_stale_index_recovery.py` (сравнивает и сам
-объект модели, и множество развёрнутых строк через `map_expanded_rows()`)
-и в `tests/test_live_editing.py`.
+This is checked in `tests/test_stale_index_recovery.py` (which compares both
+the model object itself and the set of expanded rows through
+`map_expanded_rows()`) and in `tests/test_live_editing.py`.
 
-### Предупреждение на будущее: GLib-источники (idle / timeout)
+### Note for the future: GLib sources (idle / timeout)
 
-В плагине работает один фоновый источник, который обязательно нужно
-снимать вручную:
+The plugin has one background source that has to be removed by hand:
 
-- `IconPagesNotebookExtension._backfill_step()` — скан страниц на
-  `[ICON=...]`. Идёт порциями по `BACKFILL_CHUNK` страниц из
-`GLib.idle_add()`, чтобы не подвешивать GUI. Снимается через
-`_cancel_backfill()` в `teardown()` и при рестарте скана.
+- `IconPagesNotebookExtension._backfill_step()` — scanning pages for
+  `[ICON=...]`. It runs in chunks of `BACKFILL_CHUNK` pages from
+  `GLib.idle_add()`, so as not to freeze the GUI. It is removed through
+  `_cancel_backfill()` in `teardown()` and when a scan is restarted.
 
-*(Примечание: ранее использовался еще один источник `GLib.timeout_add`
-для очистки кэша строк `IconsTreeStore`, но он был заменен на более
-эффективный LRU-кэш через `collections.OrderedDict`, что решило
-проблему с утечками памяти и "зависшими" коллбэками).*
+*(There used to be another source, a `GLib.timeout_add` that cleaned up the
+`IconsTreeStore` row cache. It was replaced with a more efficient LRU cache
+based on `collections.OrderedDict`, which solved the problem of memory leaks
+and dangling callbacks.)*
 
-**Правило:** если коллбэк завершается сам (`return False`), GLib снимает
-источник самостоятельно — вызывать в этот момент `GLib.source_remove()`
-нельзя, будет повторное снятие и `GLib-CRITICAL: Source ID ... was not
-found`. Поэтому у backfill'а состояние сбрасывают две разные функции:
-`_reset_backfill_state()` (изнутри коллбэка, без `source_remove`) и
-`_cancel_backfill()` (снаружи, со снятием).
+**The rule:** if a callback ends by itself (`return False`), GLib removes the
+source on its own. Do not call `GLib.source_remove()` at that point: it would
+remove the source a second time and log `GLib-CRITICAL: Source ID ... was not
+found`. This is why two different functions reset the backfill state:
+`_reset_backfill_state()` (from inside the callback, without `source_remove`)
+and `_cancel_backfill()` (from outside, removing the source).
 
-Из-за этого тесты, которые не крутят главный цикл, обязаны прогонять
-отложенные коллбэки руками — в каждом файле тестов для этого есть
-`drain_main_loop()`.
+For the same reason, tests that do not run a main loop have to run the pending
+callbacks by hand; every test file has a `drain_main_loop()` for this.
 
-## Формат данных / миграции
+## Data format / migrations
 
-- `IconsIndexer.PLUGIN_DB_FORMAT = '0.10'` в `indexer.py` — если меняется
-  схема таблицы `iconlist` (добавляется/убирается колонка), нужно
-  увеличить эту строку. Тогда при следующем запуске Zim код в
-  `_enable_indexer()` сам сравнит версию, снесёт старую таблицу
-  (`teardown_db()`) и пересоберёт её через `_backfill_existing_pages()`
-  — миграцию писать не нужно, просто полная переиндексация.
-- **Ключ версии в `zim_index` означает «скан завершён».** Его пишет
-  только последний шаг `_backfill_step()`, а не `setup_db()`: иначе скан,
-  прерванный закрытием Zim, больше не возобновится, и часть значков
-  пропадёт. По той же причине скан запускается и для notebook'а без
-  страниц — он просто сразу ставит ключ.
-- **Zim не делает `commit()` при выходе.** Всё, что плагин пишет вне
-  индексации самого Zim, он должен фиксировать сам: сейчас это конец
-  скана и `teardown()`. При этом `DROP TABLE` в модуле `sqlite3` не
-  открывает транзакцию и вне её применяется сразу, поэтому в
-  `teardown_db()` сначала идут `DELETE`, а потом `DROP`. В версии `0.9`
-  порядок был обратным: таблица исчезала, ключ оставался, и после
-  повторного включения плагин пропускал скан. Формат поднят до `0.10`
-  ради починки таких индексов, схема таблицы прежняя. Обычные тесты с
-  индексом в памяти этого не видят, смотрите
-  `tests/test_index_persistence.py`.
-- **Переименование IconTags → IconPages.** Схема таблицы `iconlist` не
-  менялась, поэтому `PLUGIN_DB_FORMAT` тогда остался `'0.9'`. Изменился только
-  ключ в `zim_index`: `PLUGIN_NAME` теперь `'iconpages'`, а прежнее имя
-  лежит рядом как `LEGACY_PLUGIN_NAME = 'icontags'` и удаляется в
-  `teardown_db()`, чтобы осиротевшая строка не висела в служебной
-  таблице вечно. Практический эффект при обновлении со старой версии:
-  `_enable_indexer()` видит несовпадение ключа, дропает таблицу и один
-  раз прогоняет полный скан. Отдельную миграцию писать не пришлось.
-- Настройки плагина и `uistate` секционируются по `config_key`, а это
-  просто имя класса плагина (`zim/plugins/__init__.py`, `config_key`;
-  для расширений — `zim/gui/mainwindow.py`, `notebook.state[plugin.config_key]`).
-  Класс переименован в `IconPagesPlugin`, поэтому старые секции
-  `IconTagsPlugin` в `preferences.conf` и `state.conf` осиротели сами
-  собой — вместе со всем мусором, накопленным прежними версиями
-  (`show_tags`, `show_tagged_only` от убранных пунктов контекстного
-  меню, `icons_for_tags` от версии с Tags Manager). Чистить их некому и
-  не нужно, читать их больше некому. Побочный эффект для пользователя:
-  расположение панели и размер значков вернутся к значениям по
-  умолчанию — это описано в README.
-- **Опции `enable_indexing` больше нет.** Сканирование содержимого — это
-  единственный механизм, которым значок привязывается к странице, так
-  что отключать его было бессмысленно (шорткод вставлялся, значок не
-  показывался). Индексатор поднимается прямо в
-  `IconPagesNotebookExtension.__init__()`. Согласие «не писать свою
-  таблицу в чужой индекс» никуда не делось: `teardown()` дропает таблицу,
-  а он, согласно `PluginClass.destroy()` в `zim/plugins/__init__.py`,
-  вызывается **только при явном отключении плагина, не при выходе из
-  приложения** — то есть индекс переживает перезапуск Zim, но исчезает,
-  если плагин выключить.
-- **Грабли:** `uistate` — это `zim.config.dicts.ConfigDict`, и его
-  `__setitem__` **бросает `KeyError: Config key "..." has not been
-  defined`** для ключа, у которого ещё нет *определения*. Определение
-  создаётся вызовом `setdefault()`. То есть просто написать
-  `self.uistate['что-то'] = False` в `__init__` нельзя — сначала
-  `setdefault('что-то', False)`, потом присваивание. Исключение в
-  `IconPagesPluginWidget.__init__()` роняет
-  `IconPagesNotebookViewExtension.__init__()`, и панель просто не
-  появляется — молча, без видимой ошибки в GUI.
+- `IconsIndexer.PLUGIN_DB_FORMAT = '0.10'` in `indexer.py`: if the schema of
+  the `iconlist` table changes (a column is added or removed), increase this
+  string. The next time Zim starts, the code in `_enable_indexer()` will
+  compare the version, drop the old table (`teardown_db()`) and rebuild it
+  through `_backfill_existing_pages()`. There is no migration to write, it is
+  simply a full reindex.
+- **The version key in `zim_index` means "the scan has completed".** It is
+  written only by the last step of `_backfill_step()`, not by `setup_db()`:
+  otherwise a scan interrupted by closing Zim would never be resumed, and some
+  of the icons would be missing. For the same reason the scan is started for a
+  notebook without pages too; it just writes the key right away.
+- **Zim does not `commit()` on exit.** Everything the plugin writes outside of
+  Zim's own indexing has to be committed by the plugin itself: at the moment
+  that is the end of a scan and `teardown()`. Also, `DROP TABLE` does not open
+  a transaction in the `sqlite3` module and takes effect immediately when
+  there is none, so `teardown_db()` runs the `DELETE`s first and the `DROP`
+  after them. In version `0.9` the order was the other way round: the table
+  disappeared, the key stayed, and after the plugin was enabled again it
+  skipped the scan. The format was raised to `0.10` to repair such indexes;
+  the table schema is the same. Ordinary tests with an in-memory index cannot
+  see this, look at `tests/test_index_persistence.py`.
+- **The IconTags → IconPages rename.** The schema of the `iconlist` table did
+  not change, so `PLUGIN_DB_FORMAT` stayed at `'0.9'` at the time. Only the
+  key in `zim_index` changed: `PLUGIN_NAME` is now `'iconpages'`, and the old
+  name is kept next to it as `LEGACY_PLUGIN_NAME = 'icontags'` and deleted in
+  `teardown_db()`, so that the orphaned row does not sit in the service table
+  forever. In practice, on an upgrade from the old version `_enable_indexer()`
+  sees that the key does not match, drops the table and runs one full scan. No
+  separate migration was needed.
+- Plugin preferences and `uistate` are stored in sections named by
+  `config_key`, which is simply the name of the plugin class
+  (`zim/plugins/__init__.py`, `config_key`; for extensions,
+  `zim/gui/mainwindow.py`, `notebook.state[plugin.config_key]`). The class was
+  renamed to `IconPagesPlugin`, so the old `IconTagsPlugin` sections in
+  `preferences.conf` and `state.conf` were orphaned, along with all the
+  leftovers from earlier versions (`show_tags` and `show_tagged_only` from
+  removed context menu items, `icons_for_tags` from the version with Tags
+  Manager). Nothing cleans them up, and nothing needs to, because nothing
+  reads them any more. The side effect for the user, that the pane position
+  and icon size go back to their defaults, is described in the README.
+- **The `enable_indexing` option is gone.** Scanning page content is the only
+  mechanism that links an icon to a page, so turning it off made no sense (the
+  shortcode was inserted, but the icon did not appear). The indexer is started
+  directly in `IconPagesNotebookExtension.__init__()`. Users can still opt out
+  of having the plugin's table in their index: `teardown()` drops the table,
+  and according to `PluginClass.destroy()` in `zim/plugins/__init__.py` it is
+  called **only when the plugin is explicitly disabled, not when the
+  application exits**. In other words, the table survives a restart of Zim but
+  disappears if the plugin is disabled.
+- **A pitfall:** `uistate` is a `zim.config.dicts.ConfigDict`, and its
+  `__setitem__` **raises `KeyError: Config key "..." has not been defined`**
+  for a key that has no *definition* yet. The definition is created by calling
+  `setdefault()`. So you cannot simply write `self.uistate['something'] =
+  False` in `__init__`: call `setdefault('something', False)` first, then
+  assign. An exception in `IconPagesPluginWidget.__init__()` breaks
+  `IconPagesNotebookViewExtension.__init__()`, and the pane just does not
+  appear, silently, with no visible error in the GUI.
 
-## Если совсем ничего не помогает
+## If nothing else helps
 
-Файл `__init__.py` в комментариях над каждым нестандартным решением
-объясняет, *почему* оно сделано именно так (например, обход
-`flag_reindex()`, использование `self.pageview`/`self.navigation` вместо
-приватного `self._window`). Если после обновления Zim что-то в этой
-логике перестало иметь смысл — это надёжный признак, что соответствующая
-часть API Zim поменялась, и стоит начинать разбор именно оттуда, а не
-пытаться патчить симптом на месте.
+The comments in `__init__.py` above every non-standard solution explain *why*
+it was done that way (for example, working around `flag_reindex()`, or using
+`self.pageview`/`self.navigation` instead of the private `self._window`). If
+some of this logic no longer makes sense after a Zim update, that is a
+reliable sign that the corresponding part of the Zim API has changed. Start
+investigating there, rather than patching the symptom on the spot.

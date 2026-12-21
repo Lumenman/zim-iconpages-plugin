@@ -193,7 +193,7 @@ class IconsPageTreeView(PageTreeView):
 	#
 	# The autoexpand/autocollapse machinery is entirely inherited from
 	# PageTreeView and deliberately not overridden (see MAINTENANCE.md,
-	# "ничего не добавлять поверх set_current_page()"). The two overrides
+	# "do not add anything on top of set_current_page()"). The two overrides
 	# below add *nothing* but a log line each: they exist because "the
 	# branch sometimes stays expanded" is impossible to tell apart from
 	# the three cases where the core skips collapsing on purpose. Both
